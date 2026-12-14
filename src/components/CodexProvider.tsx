@@ -9,6 +9,7 @@ import { chooseTableMode } from "@/lib/auth/mode";
 import { authCallbackClient, createSupabaseApi, supabaseConfigured } from "@/lib/backend/supabase";
 import { DEMO_CODE } from "@/lib/ids";
 import type { Action, TableState, TableSummary } from "@/lib/model";
+import type { StrikeJudgment } from "@/lib/rules";
 import { portraitDataUrl, type ArtBucket } from "@/lib/portrait";
 import { RuleError } from "@/lib/rules/errors";
 
@@ -36,6 +37,10 @@ type Codex = {
   load: (code: string) => Promise<TableState | null>;
   watch: (tableId: string, onChange: () => void) => () => void;
   dispatch: (code: string, action: Action) => Promise<TableState>;
+  judgeFoeStrike: (
+    code: string,
+    input: { foeId: string; d12: number; total: number; ignoreAc: number },
+  ) => Promise<StrikeJudgment>;
   setPortrait: (code: string, characterId: string, file: File | null) => Promise<TableState>;
   setTroubleArt: (code: string, troubleId: string, file: File | null) => Promise<TableState>;
   portraitUrl: (path: string, bucket?: ArtBucket) => Promise<string>;
@@ -234,6 +239,11 @@ export function CodexProvider({ children }: { children: React.ReactNode }) {
         if (!viewer) throw new RuleError("Pick who is holding this phone.");
         if (mode === "local" || !remote) return local.dispatch(code, action);
         return remote.dispatch(code, action, viewer);
+      },
+      async judgeFoeStrike(code, input) {
+        if (!viewer) throw new RuleError("Pick who is holding this phone.");
+        if (mode === "local" || !remote) return local.judgeFoeStrike(code, input);
+        return remote.judgeFoeStrike(code, input);
       },
       async setPortrait(code: string, characterId: string, file: File | null) {
         if (!viewer) throw new RuleError("Pick who is holding this phone.");

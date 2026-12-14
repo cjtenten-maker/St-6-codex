@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  classifyStrike,
   damageBonus,
+  finishJudgedAttack,
   longRest,
   manaMaximum,
   maxDice,
+  publicRollLine,
   resolveAttack,
   resolveCast,
   resolveCheck,
@@ -233,6 +236,40 @@ describe("to hit", () => {
     });
     expect(result.effectiveAc).toBe(10);
     expect(result.outcome).toBe("full");
+    expect(result.equation).toContain("vs AC 10");
+  });
+
+  it("keeps the same damage when the armor class was judged elsewhere", () => {
+    const input = {
+      d12: 8,
+      stat: 5,
+      ac: 14,
+      ignoreAc: 2,
+      damageExpression: "1d8",
+      damageBonus: 3,
+      fixedFaces: faces(6),
+    };
+    const open = resolveAttack(input);
+    expect(open.equation).toBe("8 + 5 = 13 vs AC 12");
+    expect(publicRollLine(open.equation)).toBe("8 + 5 = 13");
+    expect(publicRollLine(open.equation)).not.toContain("AC");
+
+    const judged = finishJudgedAttack(input, classifyStrike(input.d12, open.total, open.effectiveAc, false));
+    expect(judged.outcome).toBe(open.outcome);
+    expect(judged.damage).toBe(open.damage);
+    expect(judged.total).toBe(open.total);
+    expect(judged.equation).toBe("8 + 5 = 13");
+    expect(judged.equation).not.toContain("AC");
+
+    const swallowed = resolveAttack({ ...input, d12: 12, energyShield: true });
+    const hidden = finishJudgedAttack(
+      { ...input, d12: 12 },
+      classifyStrike(12, swallowed.total, swallowed.effectiveAc, true),
+    );
+    expect(hidden.outcome).toBe("swallowed");
+    expect(hidden.damage).toBe(0);
+    expect(hidden.shieldDropped).toBe(true);
+    expect(hidden.equation).not.toContain("AC");
   });
 });
 

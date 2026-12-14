@@ -2,6 +2,7 @@ import { companyForTable } from "../data/company";
 import { sampleLibrary, sampleLibraryFresh } from "../data/trouble";
 import { DEMO_CODE } from "../ids";
 import type { Action, Member, TableState } from "../model";
+import { assertD12, classifyStrike, type StrikeJudgment } from "../rules";
 import { RuleError } from "../rules/errors";
 import { createDemoState } from "../table/demo";
 import { exportTable, parseCodexFile } from "../table/export";
@@ -136,6 +137,22 @@ export function createLocalApi(store: Store) {
           : applyAction(full, action, { actorId: who.id, now: new Date().toISOString() });
       writeTable(key, next);
       return present(next, who.id);
+    },
+    judgeFoeStrike(
+      code: string,
+      input: { foeId: string; d12: number; total: number; ignoreAc: number },
+    ): StrikeJudgment {
+      const who = requireViewer();
+      const full = readFull(code.toUpperCase());
+      if (!full.members.some((member) => member.id === who.id)) throw new RuleError("Join the table first.");
+      const foe = full.foes.find((item) => item.id === input.foeId);
+      if (!foe) throw new RuleError("That foe isn't in the scene.");
+      assertD12(input.d12);
+      if (!Number.isInteger(input.ignoreAc) || input.ignoreAc < 0 || input.ignoreAc > 30) {
+        throw new RuleError("Ignore AC needs to be from 0 to 30.");
+      }
+      if (!Number.isInteger(input.total)) throw new RuleError("That roll isn't a whole number.");
+      return classifyStrike(input.d12, input.total, foe.ac - input.ignoreAc, foe.energyShield);
     },
     exportJson(code: string): string {
       const full = readFull(code);

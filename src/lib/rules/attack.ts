@@ -61,6 +61,12 @@ export type AttackResult = {
   equation: string;
 };
 
+/** What the table learns from a hidden armor class. The number itself is not here. */
+export type StrikeJudgment = {
+  outcome: AttackOutcome;
+  shieldDropped: boolean;
+};
+
 /**
  * To hit: d12 + stat vs AC.
  * Higher is full damage, a tie is half rounded down, lower is a miss.
@@ -68,82 +74,117 @@ export type AttackResult = {
  * would have missed. A natural 1 is not an automatic miss.
  * An energy shield swallows one full-potential hit, then drops.
  */
+/**
+ * The comparison `resolveAttack` uses.
+ * `judge_foe_strike` in supabase/migrations/009_foe_defense.sql copies these branches.
+ * A natural 12 is decided before armor class. A tie is half. Lower is a miss.
+ */
+export function classifyStrike(
+  d12: number,
+  total: number,
+  effectiveAc: number,
+  energyShield: boolean,
+): StrikeJudgment {
+  if (d12 === 12) {
+    if (energyShield) return { outcome: "swallowed", shieldDropped: true };
+    return { outcome: "full-potential", shieldDropped: false };
+  }
+  if (total < effectiveAc) return { outcome: "miss", shieldDropped: false };
+  if (total > effectiveAc) return { outcome: "full", shieldDropped: false };
+  return { outcome: "half", shieldDropped: false };
+}
+
+/** Drop `vs AC n` so a shared log or a player's result line does not carry the number. */
+export function publicRollLine(equation: string): string {
+  return equation.replace(/ vs AC -?\d+/g, "");
+}
+
 export function resolveAttack(input: AttackInput): AttackResult {
+  const { tag, hero, total } = checkedTotal(input);
+  const effectiveAc =
+    input.ac + (input.defensiveAc ?? 0) + (input.tempAc ?? 0) - (input.ignoreAc ?? 0);
+  return finishAttack(
+    input,
+    tag,
+    hero,
+    total,
+    effectiveAc,
+    classifyStrike(input.d12, total, effectiveAc, Boolean(input.energyShield)),
+  );
+}
+
+/**
+ * Damage for a strike whose hit, miss, half, or swallow was decided without
+ * handing this phone the armor class. Dice and the stat bonus stay here.
+ */
+export function finishJudgedAttack(
+  input: Omit<AttackInput, "ac" | "defensiveAc" | "tempAc" | "energyShield">,
+  judgment: StrikeJudgment,
+): AttackResult {
+  const { tag, hero, total } = checkedTotal(input);
+  return finishAttack(input, tag, hero, total, null, judgment);
+}
+
+function checkedTotal(input: Pick<AttackInput, "d12" | "stat" | "tagBonus" | "heroPlus">): {
+  tag: number;
+  hero: number;
+  total: number;
+} {
   assertD12(input.d12);
   const tag = input.tagBonus ?? 0;
   const hero = input.heroPlus ?? 0;
   if (tag !== 0 && tag !== 2) throw new RuleError("A tag adds +2 to the roll, or nothing.");
   if (hero < 0 || hero % 4 !== 0) throw new RuleError("A hero point adds +4 after the d12.");
-  const total = input.d12 + input.stat + tag + hero;
-  const effectiveAc =
-    input.ac + (input.defensiveAc ?? 0) + (input.tempAc ?? 0) - (input.ignoreAc ?? 0);
+  return { tag, hero, total: input.d12 + input.stat + tag + hero };
+}
+
+function finishAttack(
+  input: Omit<AttackInput, "ac" | "defensiveAc" | "tempAc" | "energyShield">,
+  tag: number,
+  hero: number,
+  total: number,
+  effectiveAc: number | null,
+  judgment: StrikeJudgment,
+): AttackResult {
   const overheated = input.d12 === 1 && Boolean(input.overheatsOnNat1);
   const equation = equationFor(input.d12, input.stat, tag, hero, total, effectiveAc);
+  const base = {
+    d12: input.d12,
+    total,
+    effectiveAc: effectiveAc ?? 0,
+    outcome: judgment.outcome,
+    shieldDropped: judgment.shieldDropped,
+    overheated,
+    equation,
+  };
 
-  if (input.d12 === 12) {
-    const damage = maxDice(input.damageExpression) + input.damageBonus;
-    if (input.energyShield) {
-      return {
-        d12: 12,
-        total,
-        effectiveAc,
-        outcome: "swallowed",
-        damage: 0,
-        diceTotal: null,
-        diceText: "full potential",
-        shieldDropped: true,
-        overheated,
-        equation,
-      };
-    }
-    return {
-      d12: 12,
-      total,
-      effectiveAc,
-      outcome: "full-potential",
-      damage,
-      diceTotal: maxDice(input.damageExpression),
-      diceText: "full potential",
-      shieldDropped: false,
-      overheated,
-      equation,
-    };
+  if (judgment.outcome === "swallowed") {
+    return { ...base, damage: 0, diceTotal: null, diceText: "full potential" };
   }
-
-  if (total < effectiveAc) {
-    return {
-      d12: input.d12,
-      total,
-      effectiveAc,
-      outcome: "miss",
-      damage: 0,
-      diceTotal: null,
-      diceText: "",
-      shieldDropped: false,
-      overheated,
-      equation,
-    };
+  if (judgment.outcome === "full-potential") {
+    const diceTotal = maxDice(input.damageExpression);
+    return { ...base, damage: diceTotal + input.damageBonus, diceTotal, diceText: "full potential" };
+  }
+  if (judgment.outcome === "miss") {
+    return { ...base, damage: 0, diceTotal: null, diceText: "" };
+  }
+  if (judgment.outcome !== "full" && judgment.outcome !== "half") {
+    throw new RuleError("That strike didn't come back.");
   }
 
   const rolled = rollDamage(input);
   const full = rolled.diceTotal + input.damageBonus;
-  const hit = total > effectiveAc;
-  const damage = hit ? full : Math.floor(full / 2);
   return {
-    d12: input.d12,
-    total,
-    effectiveAc,
-    outcome: hit ? "full" : "half",
-    damage,
+    ...base,
+    damage: judgment.outcome === "half" ? Math.floor(full / 2) : full,
     diceTotal: rolled.diceTotal,
     diceText: rolled.diceText,
-    shieldDropped: false,
-    overheated,
-    equation,
   };
 }
 
-function rollDamage(input: AttackInput): { diceTotal: number; diceText: string } {
+function rollDamage(
+  input: Pick<AttackInput, "damageExpression" | "lockedDiceTotal" | "rng" | "fixedFaces">,
+): { diceTotal: number; diceText: string } {
   if (input.lockedDiceTotal != null) {
     return { diceTotal: input.lockedDiceTotal, diceText: String(input.lockedDiceTotal) };
   }
@@ -157,13 +198,15 @@ function equationFor(
   tag: number,
   hero: number,
   total: number,
-  ac: number,
+  ac: number | null,
 ): string {
   const parts = [`${d12}`];
   if (stat) parts.push(signed(stat));
   if (tag) parts.push(signed(tag));
   if (hero) parts.push(signed(hero));
-  return `${parts.join(" ")} = ${total} vs AC ${ac}`;
+  const line = `${parts.join(" ")} = ${total}`;
+  if (ac == null) return line;
+  return `${line} vs AC ${ac}`;
 }
 
 function signed(n: number): string {

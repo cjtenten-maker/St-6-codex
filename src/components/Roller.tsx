@@ -5,8 +5,10 @@ import type { Action, Character, Foe, KineticTank, LogKind, Spell, StatName, Wea
 import { effectiveAc, statValue } from "@/lib/model";
 import {
   damageBonus,
+  finishJudgedAttack,
   outcomeLabel,
   overloadStrike,
+  publicRollLine,
   resolveAttack,
   resolveCast,
   resolveCheck,
@@ -16,10 +18,11 @@ import {
   type AttackResult,
   type CastResult,
   type CheckResult,
+  type StrikeJudgment,
 } from "@/lib/rules";
 import { RuleError } from "@/lib/rules/errors";
 import { QUICK_DCS } from "@/lib/data/catalog";
-import { allyAttackLog, type AllyTarget } from "@/lib/table/strike";
+import { allyAttackLog, allyTargetLabel, foeTargetLabel, type AllyTarget } from "@/lib/table/strike";
 import { Button, Kicker } from "./ui";
 
 type Kind = "attack" | "cast" | "check";
@@ -33,6 +36,8 @@ export function Roller({
   heroes,
   allies = [],
   canSpend,
+  revealDefense = false,
+  judgeFoe,
   dispatch,
   onClose,
 }: {
@@ -45,6 +50,10 @@ export function Roller({
   /** Other seated heroes. Hidden until the player asks to strike an ally. */
   allies?: AllyTarget[];
   canSpend: boolean;
+  /** The GM types and reads armor class. A player does not. */
+  revealDefense?: boolean;
+  /** Asks the table how the blow landed, without receiving the foe's armor class. */
+  judgeFoe?: (input: { foeId: string; d12: number; total: number; ignoreAc: number }) => Promise<StrikeJudgment>;
   dispatch: (action: Action) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -74,21 +83,40 @@ export function Roller({
 
   const rollDie = () => 1 + Math.floor(Math.random() * 12);
 
-  const attackOnce = (d12: number, heroPlus: number, locked: number | null): AttackResult => {
+  const attackOnce = async (d12: number, heroPlus: number, locked: number | null): Promise<AttackResult> => {
     const statName = hitStat;
     const bonusName = weapon?.bonusStat ?? weapon?.hitStat ?? "none";
-    return resolveAttack({
+    const stat = statValue(character, statName);
+    const tagBonus = tagArmed ? 2 : 0;
+    const shared = {
       d12,
-      stat: statValue(character, statName),
-      tagBonus: tagArmed ? 2 : 0,
+      stat,
+      tagBonus,
       heroPlus,
-      ac: Number(ac) || 0,
       ignoreAc: weapon?.ignoreAc,
       damageExpression: weapon?.damage ?? "0",
       damageBonus: damageBonus(statValue(character, bonusName), weapon?.bonusMode ?? "half"),
-      energyShield: Boolean(ally ? ally.energyShield : foe?.energyShield),
       overheatsOnNat1: weapon?.overheatsOnNat1,
       lockedDiceTotal: locked,
+    };
+    if (ally) {
+      return resolveAttack({ ...shared, ac: ally.ac, energyShield: ally.energyShield });
+    }
+    if (!revealDefense) {
+      if (!foe) throw new RuleError("Pick a foe in the scene.");
+      if (!judgeFoe) throw new RuleError("That foe can't be judged from this seat.");
+      const judgment = await judgeFoe({
+        foeId: foe.id,
+        d12,
+        total: d12 + stat + tagBonus + heroPlus,
+        ignoreAc: weapon?.ignoreAc ?? 0,
+      });
+      return finishJudgedAttack(shared, judgment);
+    }
+    return resolveAttack({
+      ...shared,
+      ac: Number(ac) || 0,
+      energyShield: Boolean(foe?.energyShield),
     });
   };
 
@@ -109,10 +137,12 @@ export function Roller({
 
   const rollAttack = () =>
     run(async () => {
-      const next = Array.from({ length: count }, () => {
-        const d12 = rollDie();
-        return { d12, heroPlus: 0, result: attackOnce(d12, 0, null) };
-      });
+      const next = await Promise.all(
+        Array.from({ length: count }, async () => {
+          const d12 = rollDie();
+          return { d12, heroPlus: 0, result: await attackOnce(d12, 0, null) };
+        }),
+      );
       setBlows(next);
       const overheated = next.some((blow) => blow.result.overheated);
       if (overheated && weapon) {
@@ -130,15 +160,16 @@ export function Roller({
     run(async () => {
       await dispatch({ type: "spendHero", characterId: character.id, reason: mode });
       const fresh = mode === "reroll" ? rollDie() : null;
-      setBlows((current) => {
-        if (!current) return current;
-        return current.map((blow, i) => {
+      if (!blows) return;
+      const next = await Promise.all(
+        blows.map(async (blow, i) => {
           if (i !== index) return blow;
-          if (fresh != null) return { d12: fresh, heroPlus: 0, result: attackOnce(fresh, 0, null) };
+          if (fresh != null) return { d12: fresh, heroPlus: 0, result: await attackOnce(fresh, 0, null) };
           const heroPlus = blow.heroPlus + 4;
-          return { ...blow, heroPlus, result: attackOnce(blow.d12, heroPlus, blow.result.diceTotal) };
-        });
-      });
+          return { ...blow, heroPlus, result: await attackOnce(blow.d12, heroPlus, blow.result.diceTotal) };
+        }),
+      );
+      setBlows(next);
     });
 
   const rollCast = () =>
@@ -343,7 +374,7 @@ export function Roller({
                   if (!on && allies.some((item) => item.id === targetId)) {
                     const first = foes[0];
                     setTargetId(first?.id ?? "custom");
-                    if (first) setAc(String(first.ac));
+                    if (revealDefense && first) setAc(String(first.ac));
                   }
                 }}
               />
@@ -357,6 +388,7 @@ export function Roller({
               <select className="min-h-11 rounded-xl border border-line bg-panel px-3" value={targetId} onChange={(event) => {
                 const id = event.target.value;
                 setTargetId(id);
+                if (!revealDefense) return;
                 const nextFoe = foes.find((item) => item.id === id);
                 const nextAlly = allies.find((item) => item.id === id);
                 if (nextFoe) setAc(String(nextFoe.ac));
@@ -364,17 +396,17 @@ export function Roller({
               }}>
                 <optgroup label="Trouble">
                   {foes.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name} · AC {item.ac}{item.energyShield ? " · shield" : ""}</option>
+                    <option key={item.id} value={item.id}>{foeTargetLabel(item, revealDefense)}</option>
                   ))}
                 </optgroup>
                 {includeAllies ? (
                   <optgroup label="Allies">
                     {allies.map((item) => (
-                      <option key={item.id} value={item.id}>{item.name} · AC {item.ac}{item.energyShield ? " · shield" : ""}</option>
+                      <option key={item.id} value={item.id}>{allyTargetLabel(item)}</option>
                     ))}
                   </optgroup>
                 ) : null}
-                <option value="custom">Type an AC</option>
+                {revealDefense ? <option value="custom">Type an AC</option> : null}
               </select>
             </label>
             {ally ? <p className="text-sm text-brass">Ally. The same armor class, shield, and save rules apply.</p> : null}
@@ -382,10 +414,12 @@ export function Roller({
         ) : null}
 
         {kind === "attack" ? (
-          <label className="grid gap-1 text-sm">
-            <span className="text-mute">AC</span>
-            <input className="num min-h-11 rounded-xl border border-line bg-panel px-3" inputMode="numeric" value={ac} onChange={(event) => setAc(event.target.value)} />
-          </label>
+          revealDefense ? (
+            <label className="grid gap-1 text-sm">
+              <span className="text-mute">AC</span>
+              <input className="num min-h-11 rounded-xl border border-line bg-panel px-3" inputMode="numeric" value={ac} onChange={(event) => setAc(event.target.value)} />
+            </label>
+          ) : null
         ) : (
           <div className="flex flex-wrap gap-2">
             {QUICK_DCS.map((value) => (
@@ -449,7 +483,7 @@ export function Roller({
         {blows?.map((blow, index) => (
           <article key={index} className="rounded-2xl border border-line bg-panel p-4">
             <p className="num text-6xl font-medium leading-none text-brass">{blow.d12}</p>
-            <p className="mt-2 text-sm text-mute">{blow.result.equation}</p>
+            <p className="mt-2 text-sm text-mute">{revealDefense ? blow.result.equation : publicRollLine(blow.result.equation)}</p>
             <p className="mt-1 text-xl">{outcomeLabel(blow.result.outcome)}</p>
             <p className="num text-lg">{shownDamage(blow.result, false)} damage{blow.result.diceText ? ` · ${blow.result.diceText}` : ""}</p>
             {blow.result.overheated ? <p className="mt-2 text-sm text-hp">The weapon overheats. A rest clears it.</p> : null}
@@ -634,7 +668,7 @@ function shownDamage(result: AttackResult, save: boolean): number {
 }
 
 function attackSummary(name: string, weapon: string, results: AttackResult[]): string {
-  const parts = results.map((result) => `${result.equation}. ${outcomeLabel(result.outcome)} ${result.damage}`);
+  const parts = results.map((result) => `${publicRollLine(result.equation)}. ${outcomeLabel(result.outcome)} ${result.damage}`);
   return `${name} — ${weapon}. ${parts.join(" · ")}`;
 }
 

@@ -3,9 +3,17 @@ import { ID } from "../ids";
 import { effectiveAc } from "../model";
 import { createDemoState } from "./demo";
 import { present } from "./present";
-import { allyAttackLog, allyTargets, foeAttackLog } from "./strike";
+import { allyAttackLog, allyTargetLabel, allyTargets, foeAttackLog, foeTargetLabel } from "./strike";
 
 describe("friendly fire targets", () => {
+  it("hides enemy armor class on a player's target and leaves an ally's on the list", () => {
+    expect(foeTargetLabel({ name: "Bandit", ac: 13, energyShield: false }, false)).toBe("Bandit");
+    expect(foeTargetLabel({ name: "Speaker", ac: 15, energyShield: true }, false)).toBe("Speaker · shield");
+    expect(foeTargetLabel({ name: "Bandit", ac: 13, energyShield: true }, false)).not.toContain("13");
+    expect(foeTargetLabel({ name: "Bandit", ac: 13, energyShield: false }, true)).toBe("Bandit · AC 13");
+    expect(allyTargetLabel({ name: "Nora", ac: 14, energyShield: false })).toBe("Nora · AC 14");
+  });
+
   it("names an ally and a foe in the log", () => {
     expect(allyAttackLog("Impulse", "Nora", "Full damage, 9 damage.")).toBe(
       "Impulse attacks Nora (ally): Full damage, 9 damage.",
