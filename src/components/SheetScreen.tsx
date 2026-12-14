@@ -475,6 +475,8 @@ export function SheetScreen({ code, id }: { code: string; id: string }) {
           heroes={editableHeroes}
           allies={allyTargets(state.characters, character.id)}
           canSpend={canSpend}
+          revealDefense={state.table.currentGmId === viewer.id}
+          judgeFoe={(input) => codex.judgeFoeStrike(state.table.code, input)}
           dispatch={table.dispatch}
           onClose={() => setRoll(null)}
         />

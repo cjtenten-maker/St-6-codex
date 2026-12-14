@@ -5,6 +5,7 @@ import { createEmailLinkClient, verifyEmailCode } from "../auth/email-link";
 import { companyForTable } from "../data/company";
 import { sampleLibraryFresh } from "../data/trouble";
 import type { Action, Character, Foe, LogEntry, Member, TableState, Trouble, TroubleFolder } from "../model";
+import { assertD12, classifyStrike, type StrikeJudgment } from "../rules";
 import { RuleError } from "../rules/errors";
 import { exportTable, parseCodexFile } from "../table/export";
 import { LIBRARY_WAITING, libraryOf } from "../table/library";
@@ -52,6 +53,14 @@ type CardRow = {
 };
 
 type FoeRow = { id: string; table_id: string; foe: Omit<Foe, "id"> };
+type FoeCardRow = {
+  id: string;
+  name: string;
+  hp: number;
+  hp_max: number;
+  energy_shield: boolean;
+  portrait_path: string | null;
+};
 type FolderRow = { id: string; name: string; sort: number };
 type TroubleRow = {
   id: string;
@@ -148,6 +157,25 @@ export function isMissingClaimRpc(error: { code?: string; message?: string } | n
   if (error.code === "PGRST202") return true;
   return /could not find the function/i.test(error.message ?? "") && /claim_character/i.test(error.message ?? "");
 }
+
+/** Migration 009 is not on this database yet. */
+export function isMissingFoeDefense(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message ?? "";
+  if (error.code === "PGRST202" || /could not find the function/i.test(message)) {
+    return /judge_foe_strike|apply_foe_harm/i.test(message);
+  }
+  if (isMissingRelation(error)) return /foe_cards/i.test(message);
+  return false;
+}
+
+const FOE_DEFENSE_MIGRATION = "Striking trouble in private needs supabase/migrations/009_foe_defense.sql.";
+
+/**
+ * Null until a player load asks. True after foe_cards answers.
+ * False means this database has not applied migration 009, so the full foe row still arrives.
+ */
+let foeCardsReady: boolean | null = null;
 
 /** A row trigger that deletes storage.objects. Supabase rejects that with protect_delete. */
 export function isStorageTriggerBlock(error: { message?: string } | null): boolean {
@@ -263,17 +291,84 @@ async function loadCharacterCards(tableId: string) {
   return framed;
 }
 
+function foeFromStored(row: FoeRow): Foe {
+  const { concealed: _stored, ...body } = row.foe;
+  void _stored;
+  return { ...body, id: row.id };
+}
+
+function foeFromCard(row: FoeCardRow): Foe {
+  return {
+    id: row.id,
+    name: row.name,
+    hp: row.hp,
+    hpMax: row.hp_max,
+    ac: 0,
+    attackBonus: 0,
+    damage: "",
+    notes: "",
+    energyShield: row.energy_shield,
+    portraitPath: row.portrait_path,
+    concealed: true,
+  };
+}
+
+function judgmentFromRpc(data: unknown): StrikeJudgment {
+  const row = typeof data === "string" ? (JSON.parse(data) as unknown) : data;
+  if (!row || typeof row !== "object") throw new RuleError("The strike didn't come back.");
+  const outcome = (row as { outcome?: unknown }).outcome;
+  if (
+    outcome !== "full-potential" &&
+    outcome !== "full" &&
+    outcome !== "half" &&
+    outcome !== "miss" &&
+    outcome !== "swallowed"
+  ) {
+    throw new RuleError("The strike didn't come back.");
+  }
+  return { outcome, shieldDropped: Boolean((row as { shieldDropped?: unknown }).shieldDropped) };
+}
+
+/**
+ * The GM reads public.foes, armor class included.
+ * A player reads public.foe_cards once migration 009 is applied, which has no armor class.
+ * Until that file is run, the player still receives the whole foe row. The screen does not show it.
+ */
+async function loadSceneFoes(tableId: string, isGm: boolean): Promise<Foe[]> {
+  const supabase = getSupabase();
+  if (!isGm) {
+    const cards = await supabase
+      .from("foe_cards")
+      .select("id, name, hp, hp_max, energy_shield, portrait_path")
+      .eq("table_id", tableId);
+    if (!isMissingFoeDefense(cards.error)) {
+      fail(cards.error);
+      foeCardsReady = true;
+      return ((cards.data ?? []) as FoeCardRow[]).map(foeFromCard);
+    }
+    foeCardsReady = false;
+  }
+  const full = await supabase.from("foes").select("*").eq("table_id", tableId);
+  fail(full.error);
+  return ((full.data ?? []) as FoeRow[]).map(foeFromStored);
+}
+
 async function loadFull(code: string): Promise<TableState | null> {
   const supabase = getSupabase();
-  const { data: table, error } = await supabase.from("tables").select("*").eq("code", code.toUpperCase()).maybeSingle();
+  const [{ data: table, error }, session] = await Promise.all([
+    supabase.from("tables").select("*").eq("code", code.toUpperCase()).maybeSingle(),
+    supabase.auth.getSession(),
+  ]);
   fail(error);
   if (!table) return null;
   const row = table as TableRow;
+  const uid = session.data.session?.user.id ?? null;
+  const isGm = Boolean(uid && row.current_gm_id === uid);
   const [members, characters, cards, foes, logs, notes, folders, trouble] = await Promise.all([
     supabase.from("table_members").select("profile_id, profiles(display_name, email)").eq("table_id", row.id),
     supabase.from("characters").select("*").eq("table_id", row.id),
     loadCharacterCards(row.id),
-    supabase.from("foes").select("*").eq("table_id", row.id),
+    loadSceneFoes(row.id, isGm),
     supabase.from("log_entries").select("*").eq("table_id", row.id).order("created_at", { ascending: true }),
     supabase.from("gm_notes").select("body").eq("table_id", row.id).maybeSingle(),
     supabase.from("trouble_folders").select("id, name, sort").eq("table_id", row.id).order("sort"),
@@ -290,7 +385,6 @@ async function loadFull(code: string): Promise<TableState | null> {
     }
     fail(cards.error);
   }
-  fail(foes.error);
   fail(logs.error);
   if (notes.error && notes.error.code !== "PGRST116") fail(notes.error);
   const libraryMissing = isMissingRelation(folders.error) || isMissingRelation(trouble.error);
@@ -323,7 +417,7 @@ async function loadFull(code: string): Promise<TableState | null> {
       };
     }),
     characters: mergeCharacters((characters.data ?? []) as CharacterRow[], (cards.data ?? []) as CardRow[]),
-    foes: ((foes.data ?? []) as FoeRow[]).map((foe) => ({ ...foe.foe, id: foe.id })),
+    foes,
     trouble: libraryMissing ? [] : ((trouble.data ?? []) as TroubleRow[]).map(troubleFromRow),
     troubleFolders: libraryMissing
       ? []
@@ -551,6 +645,7 @@ async function diffCharacters(prev: TableState, next: TableState): Promise<void>
 }
 
 async function diffFoes(prev: TableState, next: TableState): Promise<void> {
+  if (prev.foes.some((foe) => foe.concealed) || next.foes.some((foe) => foe.concealed)) return;
   const supabase = getSupabase();
   const before = new Map(prev.foes.map((foe) => [foe.id, foe]));
   for (const foe of next.foes) {
@@ -843,6 +938,35 @@ export function createSupabaseApi() {
       }
       return next;
     },
+    async judgeFoeStrike(
+      _code: string,
+      input: { foeId: string; d12: number; total: number; ignoreAc: number },
+    ): Promise<StrikeJudgment> {
+      assertD12(input.d12);
+      if (!Number.isInteger(input.ignoreAc) || input.ignoreAc < 0 || input.ignoreAc > 30) {
+        throw new RuleError("Ignore AC needs to be from 0 to 30.");
+      }
+      if (!Number.isInteger(input.total)) throw new RuleError("That roll isn't a whole number.");
+      const supabase = getSupabase();
+      const judged = await supabase.rpc("judge_foe_strike", {
+        p_foe_id: input.foeId,
+        p_d12: input.d12,
+        p_total: input.total,
+        p_ignore_ac: input.ignoreAc,
+      });
+      if (!isMissingFoeDefense(judged.error)) {
+        fail(judged.error);
+        foeCardsReady = true;
+        return judgmentFromRpc(judged.data);
+      }
+      foeCardsReady = false;
+      const row = await supabase.from("foes").select("id, foe").eq("id", input.foeId).maybeSingle();
+      fail(row.error);
+      const stored = row.data as FoeRow | null;
+      if (!stored) throw new RuleError("That foe isn't in the scene.");
+      const foe = foeFromStored(stored);
+      return classifyStrike(input.d12, input.total, foe.ac - input.ignoreAc, foe.energyShield);
+    },
     async load(code: string, viewerId: string | null) {
       const full = await loadFull(code);
       if (!full) return null;
@@ -866,9 +990,16 @@ export function createSupabaseApi() {
         .on("postgres_changes", { event: "*", schema: "public", table: "trouble", filter: `table_id=eq.${tableId}` }, listener)
         .on("postgres_changes", { event: "*", schema: "public", table: "trouble_folders", filter: `table_id=eq.${tableId}` }, listener)
         .subscribe();
+      // Separate from the main channel so a database without migration 009
+      // does not take the rest of the table's realtime with it.
+      const cards = getSupabase()
+        .channel(`foe-cards-${tableId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "foe_cards", filter: `table_id=eq.${tableId}` }, listener)
+        .subscribe();
       return () => {
         void getSupabase().removeChannel(channel);
         void getSupabase().removeChannel(library);
+        void getSupabase().removeChannel(cards);
       };
     },
     async dispatch(code: string, action: Action, viewer: Viewer) {
@@ -880,6 +1011,22 @@ export function createSupabaseApi() {
         if (!full) throw new RuleError("No table uses that code.");
       }
       const base = full;
+      if (action.type === "applyHarm" && action.target.kind === "foe") {
+        const foe = base.foes.find((item) => item.id === action.target.id);
+        if (foe?.concealed) {
+          const { error } = await getSupabase().rpc("apply_foe_harm", {
+            p_foe_id: action.target.id,
+            p_amount: Math.max(0, Math.floor(action.amount)),
+            p_direction: action.direction,
+            p_break_shield: Boolean(action.breakShield),
+            p_summary: action.summary,
+          });
+          if (isMissingFoeDefense(error)) throw new RuleError(FOE_DEFENSE_MIGRATION);
+          fail(error);
+          const fresh = await loadFull(code);
+          return present(fresh ?? base, viewer.id);
+        }
+      }
       if (action.type === "applyHarm" && action.target.kind === "character") {
         const target = base.characters.find((character) => character.id === action.target.id);
         if (target?.concealed) {

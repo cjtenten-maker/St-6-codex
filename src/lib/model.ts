@@ -197,6 +197,12 @@ export type Foe = {
   ignoreAc?: number;
   /** Copied from a library template. The file itself stays on the GM-only bucket. */
   portraitPath?: string | null;
+  /**
+   * True on a player's copy of a foe in the scene.
+   * Armor class, ignore AC, the d12 bonus, the damage line, and notes are empty.
+   * The GM's copy leaves this off.
+   */
+  concealed?: boolean;
 };
 
 /** A folder in the table's Trouble library. Beasts, Bandits, Traps, Bosses. */
