@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   BURST_DAMAGE,
   BURST_STRIKES,
+  classifyStrike,
   damageBonus,
+  finishJudgedAttack,
   longRest,
   manaMaximum,
   maxDice,
+  publicRollLine,
   resolveAttack,
   resolveCast,
   resolveCheck,
@@ -237,6 +240,40 @@ describe("to hit", () => {
     });
     expect(result.effectiveAc).toBe(10);
     expect(result.outcome).toBe("full");
+    expect(result.equation).toContain("vs AC 10");
+  });
+
+  it("keeps the same damage when the armor class was judged elsewhere", () => {
+    const input = {
+      d12: 8,
+      stat: 5,
+      ac: 14,
+      ignoreAc: 2,
+      damageExpression: "1d8",
+      damageBonus: 3,
+      fixedFaces: faces(6),
+    };
+    const open = resolveAttack(input);
+    expect(open.equation).toBe("8 + 5 = 13 vs AC 12");
+    expect(publicRollLine(open.equation)).toBe("8 + 5 = 13");
+    expect(publicRollLine(open.equation)).not.toContain("AC");
+
+    const judged = finishJudgedAttack(input, classifyStrike(input.d12, open.total, open.effectiveAc, false));
+    expect(judged.outcome).toBe(open.outcome);
+    expect(judged.damage).toBe(open.damage);
+    expect(judged.total).toBe(open.total);
+    expect(judged.equation).toBe("8 + 5 = 13");
+    expect(judged.equation).not.toContain("AC");
+
+    const swallowed = resolveAttack({ ...input, d12: 12, energyShield: true });
+    const hidden = finishJudgedAttack(
+      { ...input, d12: 12 },
+      classifyStrike(12, swallowed.total, swallowed.effectiveAc, true),
+    );
+    expect(hidden.outcome).toBe("swallowed");
+    expect(hidden.damage).toBe(0);
+    expect(hidden.shieldDropped).toBe(true);
+    expect(hidden.equation).not.toContain("AC");
   });
 });
 
@@ -320,6 +357,41 @@ describe("several strikes", () => {
     expect(strikePlan({ damage: "1d10", burst: true }, false)).toEqual({ count: 1, damage: "1d10" });
     expect(strikePlan({ damage: "1d10", burst: true }, true)).toEqual({ count: 2, damage: "1d6" });
     expect(strikePlan({ damage: "1d6", attacksPerRound: 2 }, true)).toEqual({ count: 2, damage: "1d6" });
+  });
+
+  it("judges each burst strike on its own, bonus and ignore AC included, without returning armor class", () => {
+    const plan = strikePlan({ damage: "2d6", burst: true, attacksPerRound: 1 }, true);
+    expect(plan).toEqual({ count: 2, damage: "1d6" });
+    const rolls = [0, 1].map((index) => {
+      const input = {
+        d12: 8,
+        stat: 6,
+        ignoreAc: 1,
+        damageExpression: plan.damage,
+        damageBonus: strikeDamageBonus(11, "half", index),
+        fixedFaces: faces(4),
+      };
+      const open = resolveAttack({ ...input, ac: 14 });
+      const judged = finishJudgedAttack(input, classifyStrike(input.d12, open.total, open.effectiveAc, false));
+      return { open, judged };
+    });
+    expect(rolls[0].open.effectiveAc).toBe(13);
+    expect(rolls[0].judged.damage).toBe(4 + 5);
+    expect(rolls[1].judged.damage).toBe(4);
+    expect(rolls[0].judged.equation).not.toContain("AC");
+    expect(rolls[1].judged.equation).not.toContain("AC");
+    expect(rolls.every((roll) => roll.judged.outcome === roll.open.outcome)).toBe(true);
+
+    const swallowed = classifyStrike(12, 18, 20, true);
+    const followUp = classifyStrike(12, 18, 20, false);
+    expect(swallowed).toEqual({ outcome: "swallowed", shieldDropped: true });
+    expect(followUp).toEqual({ outcome: "full-potential", shieldDropped: false });
+    const second = finishJudgedAttack(
+      { d12: 12, stat: 6, ignoreAc: 1, damageExpression: "1d6", damageBonus: strikeDamageBonus(11, "half", 1) },
+      followUp,
+    );
+    expect(second.damage).toBe(6);
+    expect(second.equation).not.toContain("AC");
   });
 });
 

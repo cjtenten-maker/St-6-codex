@@ -288,6 +288,11 @@ describe("two players and a GM handoff", () => {
     state = run(state, { type: "advance", characterId: ID.elowynne, text: "She remembers a hallway of blue glass." }, ID.trish, "advance");
     const kinds = state.log.map((entry) => entry.kind);
     expect(kinds).toEqual(expect.arrayContaining(["session", "roll", "spell", "advance"]));
+    const line = "Elowynne — Sword. 8 + 5 = 13 vs AC 16. Half damage 4";
+    state = run(state, { type: "log", kind: "roll", summary: line }, ID.trish, "ac");
+    expect(present(state, ID.corbin).log.at(-1)?.summary).toContain("vs AC 16");
+    expect(present(state, ID.trish).log.at(-1)?.summary).toBe("Elowynne — Sword. 8 + 5 = 13. Half damage 4");
+    expect(present(state, ID.trish).log.at(-1)?.summary).not.toContain("AC");
   });
 });
 
@@ -491,6 +496,23 @@ describe("trouble library", () => {
     expect(present(state, ID.corbin).trouble).toEqual([]);
     expect(present(state, ID.trish).trouble.find((item) => item.id === ID.wolf)?.name).toBe("Wolf");
     expect(present(state, ID.trish).foes).toHaveLength(5);
+    const hiddenFoe = present(state, ID.justin).foes[0];
+    expect(hiddenFoe?.name).toBe("Bandit 1");
+    expect(hiddenFoe?.hp).toBe(template.hp);
+    expect(hiddenFoe?.concealed).toBe(true);
+    expect(hiddenFoe?.ac).toBe(0);
+    expect(hiddenFoe?.attackBonus).toBe(0);
+    expect(hiddenFoe?.damage).toBe("");
+    expect(hiddenFoe?.notes).toBe("");
+    expect(hiddenFoe?.ignoreAc).toBeUndefined();
+    expect(present(state, ID.trish).foes[0]?.ac).toBe(template.ac);
+    expect(present(state, ID.trish).foes[0]?.notes).toContain("Short sword");
+    expect(present(state, ID.corbin).foes[0]?.ac).toBe(0);
+    expect(present(state, ID.corbin).foes[0]?.concealed).toBe(true);
+    const exported = exportTable(present(state, ID.justin), false);
+    expect(exported).not.toContain("Wants the coin");
+    expect(exported).not.toContain("1d8+1");
+    expect(exported).not.toContain("Short sword");
   });
 
   it("refuses a blank name and a pile bigger than the scene tap allows", () => {

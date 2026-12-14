@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMissingClaimRpc, isStorageTriggerBlock } from "./supabase";
+import { isMissingClaimRpc, isMissingFoeDefense, isStorageTriggerBlock } from "./supabase";
 
 describe("claim and portrait delete errors", () => {
   it("notices when claim_character is not on the database yet", () => {
@@ -11,6 +11,13 @@ describe("claim and portrait delete errors", () => {
   it("notices the storage.objects trigger that blocks a character delete", () => {
     expect(isStorageTriggerBlock({ message: "Direct deletion from storage tables is not allowed. Use the Storage API. protect_delete" })).toBe(true);
     expect(isStorageTriggerBlock({ message: "permission denied for table characters" })).toBe(false);
+  });
+
+  it("notices when foe defense is not on the database yet", () => {
+    expect(isMissingFoeDefense({ code: "PGRST202", message: "Could not find the function public.judge_foe_strike" })).toBe(true);
+    expect(isMissingFoeDefense({ code: "PGRST205", message: "Could not find the table public.foe_cards in the schema cache" })).toBe(true);
+    expect(isMissingFoeDefense({ code: "PGRST202", message: "Could not find the function public.claim_character" })).toBe(false);
+    expect(isMissingFoeDefense({ message: "permission denied for table foes" })).toBe(false);
   });
 
   it("notices the storage.objects trigger that blocks a trouble delete", () => {

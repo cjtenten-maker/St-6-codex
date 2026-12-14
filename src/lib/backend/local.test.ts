@@ -89,7 +89,30 @@ describe("local table, two phones on one machine", () => {
     corbin.dispatch("SEAL6", { type: "spawnTrouble", troubleId: bandit.id, count: 3 });
     const scene = trish.load("SEAL6");
     expect(scene?.foes.map((foe) => foe.name)).toEqual(["Bandit 1", "Bandit 2", "Bandit 3"]);
+    expect(scene?.foes[0]?.concealed).toBe(true);
+    expect(scene?.foes[0]?.ac).toBe(0);
+    expect(scene?.foes[0]?.ignoreAc).toBeUndefined();
+    expect(scene?.foes[0]?.damage).toBe("");
+    expect(scene?.foes[0]?.notes).toBe("");
     expect(scene?.trouble).toEqual([]);
+    const live = corbin.load("SEAL6")?.foes[0];
+    expect(live?.ac).toBe(13);
+    expect(live?.concealed).toBeFalsy();
+    const foeId = live?.id;
+    if (!foeId) throw new Error("foe");
+    expect(trish.judgeFoeStrike("SEAL6", { foeId, d12: 4, total: 12, ignoreAc: 0 }).outcome).toBe("miss");
+    expect(trish.judgeFoeStrike("SEAL6", { foeId, d12: 8, total: 13, ignoreAc: 0 }).outcome).toBe("half");
+    expect(trish.judgeFoeStrike("SEAL6", { foeId, d12: 8, total: 11, ignoreAc: 2 }).outcome).toBe("half");
+    expect(trish.judgeFoeStrike("SEAL6", { foeId, d12: 12, total: 12, ignoreAc: 0 }).outcome).toBe("full-potential");
+    corbin.dispatch("SEAL6", { type: "patchFoe", foeId, patch: { energyShield: true, ignoreAc: 3 } });
+    expect(trish.load("SEAL6")?.foes[0]?.energyShield).toBe(true);
+    expect(trish.load("SEAL6")?.foes[0]?.ac).toBe(0);
+    expect(trish.load("SEAL6")?.foes[0]?.ignoreAc).toBeUndefined();
+    expect(trish.judgeFoeStrike("SEAL6", { foeId, d12: 12, total: 12, ignoreAc: 0 })).toEqual({
+      outcome: "swallowed",
+      shieldDropped: true,
+    });
+    expect(corbin.load("SEAL6")?.foes[0]?.ignoreAc).toBe(3);
     expect(corbin.load("SEAL6")?.trouble.find((item) => item.id === bandit.id)?.hp).toBe(bandit.hp);
     expect(corbin.load("SEAL6")?.trouble.find((item) => item.id === bandit.id)?.portraitPath).toContain("data:image");
     expect(corbin.exportJson("SEAL6")).toContain("Cult speaker");

@@ -1,6 +1,7 @@
-import type { Character, Member, TableState } from "../model";
+import type { Character, Foe, Member, TableState } from "../model";
 import { effectiveAc } from "../model";
 import { normalizePortraitFit, normalizePortraitFocus } from "../portrait";
+import { publicRollLine } from "../rules";
 import { libraryOf } from "./library";
 
 /** The written name and the person holding the phone. "Justin" matches "Justin Ratsprit". */
@@ -112,9 +113,32 @@ function toPublicCard(character: Character): Character {
 }
 
 /**
+ * A foe as a player may hold it.
+ * Name, hit points, and whether an energy shield is up stay.
+ * Armor class, ignore AC, the d12 bonus, the damage line, and notes do not.
+ */
+export function concealFoe(foe: Foe): Foe {
+  if (foe.concealed) return foe;
+  return {
+    id: foe.id,
+    name: foe.name,
+    hp: foe.hp,
+    hpMax: foe.hpMax,
+    ac: 0,
+    attackBonus: 0,
+    damage: "",
+    notes: "",
+    energyShield: foe.energyShield,
+    portraitPath: foe.portraitPath,
+    concealed: true,
+  };
+}
+
+/**
  * GM notes and other people's sheets stay on the table.
  * The current GM sees every sheet. A player sees their own.
  * Everyone else gets the public card: name, portrait and its framing, seated, down, claimed.
+ * A player also gets the scene without enemy armor class, and log lines with that number removed.
  */
 export function present(state: TableState, viewerId: string | null): TableState {
   const gm = Boolean(viewerId && state.table.currentGmId === viewerId);
@@ -124,6 +148,8 @@ export function present(state: TableState, viewerId: string | null): TableState 
     table: { ...state.table, gmNotes: gm ? state.table.gmNotes : "" },
     trouble: gm ? library.trouble : [],
     troubleFolders: gm ? library.troubleFolders : [],
+    foes: gm ? state.foes : state.foes.map(concealFoe),
+    log: gm ? state.log : state.log.map((entry) => ({ ...entry, summary: publicRollLine(entry.summary) })),
     characters: state.characters.map((character) => {
       if (character.concealed) return character;
       if (gm || (viewerId != null && character.ownerId === viewerId)) {

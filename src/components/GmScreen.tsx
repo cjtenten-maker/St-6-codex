@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Character, Foe } from "@/lib/model";
 import { effectiveAc } from "@/lib/model";
-import { manaMaximum, outcomeLabel, resolveAttack, tankCap } from "@/lib/rules";
+import { manaMaximum, outcomeLabel, publicRollLine, resolveAttack, tankCap } from "@/lib/rules";
 import { foeAttackLog } from "@/lib/table/strike";
 import { isOwnCharacter } from "@/lib/table/present";
 import { useCodex, useTable } from "./CodexProvider";
@@ -87,16 +87,16 @@ export function GmScreen({ code }: { code: string }) {
       damageBonus: 0,
       energyShield: foeOnFoe ? chosenVictim!.energyShield : chosenHero!.energyShield,
     });
+    const verdict = `${outcomeLabel(result.outcome)} ${result.damage}.`;
     const text = foeOnFoe
-      ? foeAttackLog(
-          chosenFoe.name,
-          chosenVictim!.name,
-          `${result.equation}. ${outcomeLabel(result.outcome)} ${result.damage}.`,
-        )
-      : `${chosenFoe.name} strikes ${chosenHero!.name}. ${result.equation}. ${outcomeLabel(result.outcome)} ${result.damage}.`;
+      ? foeAttackLog(chosenFoe.name, chosenVictim!.name, `${result.equation}. ${verdict}`)
+      : `${chosenFoe.name} strikes ${chosenHero!.name}. ${result.equation}. ${verdict}`;
+    const logged = foeOnFoe
+      ? foeAttackLog(chosenFoe.name, chosenVictim!.name, `${publicRollLine(result.equation)}. ${verdict}`)
+      : `${chosenFoe.name} strikes ${chosenHero!.name}. ${publicRollLine(result.equation)}. ${verdict}`;
     setStrike(text);
     act(async () => {
-      await table.dispatch({ type: "log", kind: "roll", summary: text });
+      await table.dispatch({ type: "log", kind: "roll", summary: logged });
       if (result.outcome === "miss") return;
       if (foeOnFoe && chosenVictim) {
         await table.dispatch({
@@ -458,7 +458,9 @@ function FoeCard({
           <Portrait path={foe.portraitPath} name={foe.name} bucket="trouble-art" />
           <div>
             <h3 className="text-lg leading-tight">{foe.name}</h3>
-            <p className="text-sm text-mute">AC {foe.ac} · d12+{foe.attackBonus} · {foe.damage}{foe.energyShield ? " · shield" : ""}</p>
+            <p className="text-sm text-mute">
+              AC {foe.ac}{foe.ignoreAc ? ` · ignores ${foe.ignoreAc} AC` : ""} · d12+{foe.attackBonus} · {foe.damage}{foe.energyShield ? " · shield" : ""}
+            </p>
           </div>
         </div>
         <Button tone="quiet" onClick={onRemove}>Remove</Button>

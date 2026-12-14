@@ -1,7 +1,7 @@
 export { RuleError } from "./errors";
 export { parseExpression, maxDice, rollDice, assertD12, rollDie } from "./dice";
-export { BURST_DAMAGE, BURST_STRIKES, damageBonus, resolveAttack, outcomeLabel, strikeDamageBonus, strikePlan } from "./attack";
-export type { AttackInput, AttackOutcome, AttackResult, BonusMode } from "./attack";
+export { BURST_DAMAGE, BURST_STRIKES, classifyStrike, damageBonus, finishJudgedAttack, outcomeLabel, publicRollLine, resolveAttack, strikeDamageBonus, strikePlan } from "./attack";
+export type { AttackInput, AttackOutcome, AttackResult, BonusMode, StrikeJudgment } from "./attack";
 export { manaMaximum, spendMana, resolveCast, resolveCheck } from "./cast";
 export type { CastInput, CastResult, CheckResult } from "./cast";
 export { HERO_START, HERO_CAP, awardHeroPoint, spendHeroPoint, shortRest, longRest } from "./rest";
