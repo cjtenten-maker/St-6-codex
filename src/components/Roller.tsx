@@ -4,15 +4,18 @@ import { useMemo, useState } from "react";
 import type { Action, Character, Foe, KineticTank, LogKind, Spell, StatName, Weapon } from "@/lib/model";
 import { effectiveAc, statValue } from "@/lib/model";
 import {
-  damageBonus,
   outcomeLabel,
   overloadStrike,
   resolveAttack,
   resolveCast,
   resolveCheck,
   spendTankPoints,
+  strikeDamageBonus,
+  strikePlan,
   tankToDamage,
   tankWithPoints,
+  BURST_DAMAGE,
+  BURST_STRIKES,
   type AttackResult,
   type CastResult,
   type CheckResult,
@@ -64,17 +67,19 @@ export function Roller({
   const [cast, setCast] = useState<CastResult | null>(null);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [tankSpend, setTankSpend] = useState("0");
+  const [bursting, setBursting] = useState(false);
 
   const foe = foes.find((item) => item.id === targetId);
   const ally = includeAllies ? allies.find((item) => item.id === targetId) : undefined;
-  const count = weapon?.attacksPerRound ?? 1;
+  const plan = strikePlan(weapon, bursting);
+  const count = plan.count;
   const tagArmed = Boolean(tagId);
 
   const title = kind === "attack" ? weapon?.name : kind === "cast" ? spell?.name : "Check";
 
   const rollDie = () => 1 + Math.floor(Math.random() * 12);
 
-  const attackOnce = (d12: number, heroPlus: number, locked: number | null): AttackResult => {
+  const attackOnce = (d12: number, heroPlus: number, locked: number | null, strikeIndex: number): AttackResult => {
     const statName = hitStat;
     const bonusName = weapon?.bonusStat ?? weapon?.hitStat ?? "none";
     return resolveAttack({
@@ -84,8 +89,8 @@ export function Roller({
       heroPlus,
       ac: Number(ac) || 0,
       ignoreAc: weapon?.ignoreAc,
-      damageExpression: weapon?.damage ?? "0",
-      damageBonus: damageBonus(statValue(character, bonusName), weapon?.bonusMode ?? "half"),
+      damageExpression: plan.damage,
+      damageBonus: strikeDamageBonus(statValue(character, bonusName), weapon?.bonusMode ?? "half", strikeIndex),
       energyShield: Boolean(ally ? ally.energyShield : foe?.energyShield),
       overheatsOnNat1: weapon?.overheatsOnNat1,
       lockedDiceTotal: locked,
@@ -109,9 +114,9 @@ export function Roller({
 
   const rollAttack = () =>
     run(async () => {
-      const next = Array.from({ length: count }, () => {
+      const next = Array.from({ length: count }, (_, index) => {
         const d12 = rollDie();
-        return { d12, heroPlus: 0, result: attackOnce(d12, 0, null) };
+        return { d12, heroPlus: 0, result: attackOnce(d12, 0, null, index) };
       });
       setBlows(next);
       const overheated = next.some((blow) => blow.result.overheated);
@@ -122,7 +127,8 @@ export function Roller({
           patch: { weapons: character.weapons.map((item) => (item.id === weapon.id ? { ...item, overheated: true } : item)) },
         });
       }
-      const rolled = attackSummary(character.name, weapon?.name ?? "Strike", next.map((blow) => blow.result));
+      const weaponName = bursting && weapon?.burst ? `${weapon.name} (burst)` : weapon?.name ?? "Strike";
+      const rolled = attackSummary(character.name, weaponName, next.map((blow) => blow.result));
       await log("roll", ally ? `${character.name} attacks ${ally.name} (ally). ${rolled}` : rolled);
     });
 
@@ -134,9 +140,9 @@ export function Roller({
         if (!current) return current;
         return current.map((blow, i) => {
           if (i !== index) return blow;
-          if (fresh != null) return { d12: fresh, heroPlus: 0, result: attackOnce(fresh, 0, null) };
+          if (fresh != null) return { d12: fresh, heroPlus: 0, result: attackOnce(fresh, 0, null, i) };
           const heroPlus = blow.heroPlus + 4;
-          return { ...blow, heroPlus, result: attackOnce(blow.d12, heroPlus, blow.result.diceTotal) };
+          return { ...blow, heroPlus, result: attackOnce(blow.d12, heroPlus, blow.result.diceTotal, i) };
         });
       });
     });
@@ -404,6 +410,23 @@ export function Roller({
           </div>
         ) : null}
 
+        {kind === "attack" && weapon?.burst && !blows ? (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              className="mt-1"
+              type="checkbox"
+              checked={bursting}
+              onChange={(event) => setBursting(event.target.checked)}
+            />
+            <span>
+              Burst at close range
+              <span className="mt-1 block text-mute">
+                {BURST_STRIKES} strikes of {BURST_DAMAGE}. The stat bonus lands on the first only.
+              </span>
+            </span>
+          </label>
+        ) : null}
+
         {kind === "check" ? (
           <div className="flex flex-wrap gap-2">
             {(["charisma", "strength", "combat", "arcana"] as StatName[]).map((stat) => (
@@ -448,6 +471,11 @@ export function Roller({
 
         {blows?.map((blow, index) => (
           <article key={index} className="rounded-2xl border border-line bg-panel p-4">
+            {count > 1 ? (
+              <p className="mb-2 text-xs uppercase tracking-[0.14em] text-mute">
+                Strike {index + 1}{index > 0 && (weapon?.bonusMode ?? "half") !== "none" ? " · dice only" : ""}
+              </p>
+            ) : null}
             <p className="num text-6xl font-medium leading-none text-brass">{blow.d12}</p>
             <p className="mt-2 text-sm text-mute">{blow.result.equation}</p>
             <p className="mt-1 text-xl">{outcomeLabel(blow.result.outcome)}</p>

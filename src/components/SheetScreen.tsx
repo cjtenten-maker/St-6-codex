@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { WEAPONS, SPELLS } from "@/lib/data/catalog";
+import { WEAPONS, SPELLS, sheetWeaponFields } from "@/lib/data/catalog";
 import type { Character, CharacterPatch, KineticTank, LogEntry, Spell, StatName, Weapon } from "@/lib/model";
 import { effectiveAc } from "@/lib/model";
 import { formatUc, manaMaximum, suitToggleLabel, tankCap, tankWithPoints } from "@/lib/rules";
@@ -367,6 +367,8 @@ export function SheetScreen({ code, id }: { code: string; id: string }) {
                     {" · to hit "}
                     {weapon.hitStat === "none" ? "d12" : weapon.hitStat}
                     {weapon.ignoreAc ? ` · ignores ${weapon.ignoreAc} AC` : ""}
+                    {weapon.attacksPerRound && weapon.attacksPerRound > 1 ? ` · ${weapon.attacksPerRound} strikes` : ""}
+                    {weapon.burst ? " · burst up close" : ""}
                   </p>
                   {weapon.notes ? <p className="mt-1 text-sm text-mute">{weapon.notes}</p> : null}
                   {weapon.overheated ? <p className="mt-1 text-sm text-hp">Overheated.</p> : null}
@@ -498,15 +500,7 @@ function withUnarmed(weapons: Weapon[]): Weapon[] {
   if (!catalog) return weapons;
   return [
     ...weapons,
-    {
-      id: "unarmed-always",
-      name: catalog.name,
-      damage: catalog.damage,
-      hitStat: catalog.hitStat,
-      bonusMode: catalog.bonusMode,
-      notes: catalog.notes,
-      melee: catalog.melee,
-    },
+    { id: "unarmed-always", ...sheetWeaponFields(catalog) },
   ];
 }
 
@@ -714,7 +708,7 @@ function Amend({
           set({
             weapons: [
               ...draft.weapons,
-              { id: crypto.randomUUID(), name: catalog.name, damage: catalog.damage, hitStat: catalog.hitStat, altHitStat: catalog.altHitStat, bonusMode: catalog.bonusMode, bonusStat: catalog.bonusStat, ignoreAc: catalog.ignoreAc, overheatsOnNat1: catalog.overheatsOnNat1, melee: catalog.melee, notes: catalog.notes },
+              { id: crypto.randomUUID(), ...sheetWeaponFields(catalog) },
             ],
           });
           event.target.value = "";

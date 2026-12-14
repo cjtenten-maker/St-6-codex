@@ -1,6 +1,6 @@
 export { RuleError } from "./errors";
 export { parseExpression, maxDice, rollDice, assertD12, rollDie } from "./dice";
-export { damageBonus, resolveAttack, outcomeLabel } from "./attack";
+export { BURST_DAMAGE, BURST_STRIKES, damageBonus, resolveAttack, outcomeLabel, strikeDamageBonus, strikePlan } from "./attack";
 export type { AttackInput, AttackOutcome, AttackResult, BonusMode } from "./attack";
 export { manaMaximum, spendMana, resolveCast, resolveCheck } from "./cast";
 export type { CastInput, CastResult, CheckResult } from "./cast";

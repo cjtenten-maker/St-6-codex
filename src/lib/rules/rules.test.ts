@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  BURST_DAMAGE,
+  BURST_STRIKES,
   damageBonus,
   longRest,
   manaMaximum,
@@ -13,6 +15,8 @@ import {
   shortRest,
   spendMana,
   stackedAc,
+  strikeDamageBonus,
+  strikePlan,
   tagCountAllowed,
 } from "./index";
 
@@ -233,6 +237,89 @@ describe("to hit", () => {
     });
     expect(result.effectiveAc).toBe(10);
     expect(result.outcome).toBe("full");
+  });
+});
+
+describe("several strikes", () => {
+  it("adds the stat bonus to the first strike only", () => {
+    expect(strikeDamageBonus(11, "half", 0)).toBe(5);
+    expect(strikeDamageBonus(11, "half", 1)).toBe(0);
+    expect(strikeDamageBonus(11, "full", 0)).toBe(11);
+    expect(strikeDamageBonus(11, "full", 1)).toBe(0);
+
+    const first = resolveAttack({
+      d12: 8,
+      stat: 11,
+      ac: 10,
+      damageExpression: "1d4",
+      damageBonus: strikeDamageBonus(11, "half", 0),
+      fixedFaces: faces(4),
+    });
+    const second = resolveAttack({
+      d12: 8,
+      stat: 11,
+      ac: 10,
+      damageExpression: "1d4",
+      damageBonus: strikeDamageBonus(11, "half", 1),
+      fixedFaces: faces(4),
+    });
+    expect(first.damage).toBe(4 + 5);
+    expect(second.damage).toBe(4);
+
+    const laterPotential = resolveAttack({
+      d12: 12,
+      stat: 11,
+      ac: 30,
+      damageExpression: "1d6",
+      damageBonus: strikeDamageBonus(11, "half", 1),
+    });
+    expect(laterPotential.outcome).toBe("full-potential");
+    expect(laterPotential.damage).toBe(6);
+  });
+
+  it("leaves a no-stat multi-attack, such as paddle balls, unchanged on every strike", () => {
+    const plan = strikePlan({ damage: "4d4", attacksPerRound: 4 }, false);
+    expect(plan).toEqual({ count: 4, damage: "4d4" });
+    for (const index of [0, 1, 2, 3]) {
+      expect(strikeDamageBonus(7, "none", index)).toBe(0);
+    }
+    expect(strikePlan({ damage: "4d4", attacksPerRound: 4 }, true)).toEqual({ count: 4, damage: "4d4" });
+  });
+
+  it("swaps a burst-capable shot for two 1d6 strikes, bonus on the first", () => {
+    expect(BURST_STRIKES).toBe(2);
+    expect(BURST_DAMAGE).toBe("1d6");
+
+    const held = strikePlan({ damage: "2d6", burst: true }, false);
+    expect(held).toEqual({ count: 1, damage: "2d6" });
+    const single = resolveAttack({
+      d12: 10,
+      stat: 11,
+      ac: 12,
+      damageExpression: held.damage,
+      damageBonus: strikeDamageBonus(11, "half", 0),
+      fixedFaces: faces(3, 4),
+    });
+    expect(single.damage).toBe(3 + 4 + 5);
+
+    const burst = strikePlan({ damage: "2d6", burst: true }, true);
+    expect(burst).toEqual({ count: BURST_STRIKES, damage: BURST_DAMAGE });
+    const rolls = [0, 1].map((index) =>
+      resolveAttack({
+        d12: 10,
+        stat: 11,
+        ac: 12,
+        damageExpression: burst.damage,
+        damageBonus: strikeDamageBonus(11, "half", index),
+        fixedFaces: faces(6),
+      }),
+    );
+    expect(rolls[0].damage).toBe(6 + 5);
+    expect(rolls[1].damage).toBe(6);
+
+    expect(strikePlan({ damage: "1d10", burst: true }, false)).toEqual({ count: 1, damage: "1d10" });
+    expect(strikePlan({ damage: "1d10", burst: true }, true)).toEqual({ count: 2, damage: "1d6" });
+    expect(strikePlan({ damage: "1d6", attacksPerRound: 2 }, true)).toEqual({ count: 2, damage: "1d6" });
   });
 });
 

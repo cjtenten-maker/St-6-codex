@@ -16,6 +16,36 @@ export function damageBonus(stat: number, mode: BonusMode): number {
   return Math.floor(Math.max(0, stat) / 2);
 }
 
+/** Shared burst: two strikes of 1d6, stat bonus on the first only. */
+export const BURST_STRIKES = 2;
+export const BURST_DAMAGE = "1d6";
+
+/**
+ * How many strikes to roll, and which dice each one uses.
+ * Burst replaces the weapon's listed shot. It does not stack with attacksPerRound.
+ */
+export function strikePlan(
+  weapon: { damage?: string; attacksPerRound?: number; burst?: boolean } | undefined,
+  bursting: boolean,
+): { count: number; damage: string } {
+  if (bursting && weapon?.burst) {
+    return { count: BURST_STRIKES, damage: BURST_DAMAGE };
+  }
+  const written = weapon?.attacksPerRound ?? 1;
+  const count = Number.isInteger(written) && written > 0 ? written : 1;
+  return { count, damage: weapon?.damage ?? "0" };
+}
+
+/**
+ * Multi-strike weapons and bursts add the stat bonus on the first strike only.
+ * Later strikes are dice alone. A bonus mode of `none` stays 0 on every strike,
+ * which is how Rob's paddle balls keep all four attacks unchanged.
+ */
+export function strikeDamageBonus(stat: number, mode: BonusMode, strikeIndex: number): number {
+  if (strikeIndex > 0) return 0;
+  return damageBonus(stat, mode);
+}
+
 export type AttackInput = {
   d12: number;
   /** Full stat added to the d12. Zero when the weapon has no hit stat. */

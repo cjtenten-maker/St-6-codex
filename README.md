@@ -37,7 +37,8 @@ The local demo shares one browser. Two tabs behave like two players. Two phones 
 
 - To hit: d12 + the weapon's stat against AC. Higher is full damage, a tie is half rounded down, lower is a miss.
 - A natural 12 is full potential (maximum dice + bonus), even against a high AC. A natural 1 is not an automatic miss. An energy sword overheats on a natural 1.
-- Damage bonus is half the stat, rounded down. Combat 11 adds 5. Judge's Edge and Grino's shota add the full stat. Elowynne's attack spells add half Arcana.
+- Damage bonus is half the stat, rounded down. Combat 11 adds 5. Judge's Edge and Grino's shota add the full stat. Elowynne's attack spells add half Arcana. A weapon that strikes more than once adds that bonus to the first strike only.
+- At short range, the Blaster Rifle and the Assault Rifle may swap their shot for a burst: two strikes of 1d6, stat bonus on the first. A submachine gun always fires that way. Stun, flash, entangle, trip, and disarm are Strength checks.
 - Mana maximum is Arcana × 2. A cast spends mana, then rolls. A fizzle keeps the mana spent. A natural 12 is potent (maximum dice). Rerolling a cast does not spend mana again.
 - Hero points start at 3 and cap at 8. Spend one to reroll (keep the new die), add +4 after the d12, or take a narrative beat. Starting a session sets **seated** heroes back to 3.
 - A tag is +2, declared before the roll, or +1 AC if held defensively. New heroes carry 3 to 5 tags. The written scraps are allowed to have fewer.
