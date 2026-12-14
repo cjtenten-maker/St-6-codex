@@ -162,7 +162,7 @@ begin
     raise exception 'Ignore AC needs to be from 0 to 30.';
   end if;
   if p_total is null then
-    raise exception 'That roll isn't a whole number.';
+    raise exception 'That roll isn''t a whole number.';
   end if;
 
   select * into foe_row from public.foes where id = p_foe_id;

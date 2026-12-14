@@ -25,6 +25,8 @@ describe("foe defense migration", () => {
     expect(sql).toMatch(/outcome := 'swallowed'/);
     expect(sql).toMatch(/jsonb_build_object\(\s*'outcome', outcome,\s*'shieldDropped', dropped\s*\)/);
     expect(sql).toMatch(/grant execute on function public\.judge_foe_strike\(uuid, integer, integer, integer\) to authenticated/i);
+    expect(sql).toMatch(/That roll isn''t a whole number/);
+    expect(sql).not.toMatch(/That roll isn't a whole number/);
     expect(sql).toMatch(/function public\.apply_foe_harm/i);
     expect(sql).toMatch(/security definer/);
     expect(sql).toMatch(/set search_path = public/);

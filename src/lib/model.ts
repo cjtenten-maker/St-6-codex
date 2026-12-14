@@ -24,6 +24,11 @@ export type Weapon = {
   notes?: string;
   attacksPerRound?: number;
   /**
+   * At short range, the player may swap this shot for two 1d6 strikes.
+   * The stat bonus still lands on the first strike only.
+   */
+  burst?: boolean;
+  /**
    * Melee hits can spend a kinetic tank, 1 point for 1 damage.
    * False hides that control. Missing still offers it when the sheet has a tank.
    */

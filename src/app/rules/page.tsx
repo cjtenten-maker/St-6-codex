@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ARMORS, SHIELDS, SPELLS, WEAPONS } from "@/lib/data/catalog";
+import { BURST_DAMAGE, BURST_STRIKES } from "@/lib/rules/attack";
 import { Card, Kicker } from "@/components/ui";
 
 export default function RulesPage() {
@@ -12,11 +13,11 @@ export default function RulesPage() {
       </header>
       <Card>
         <Kicker>To hit</Kicker>
-        <p className="mt-2">d12 + the weapon's stat against AC. Higher is full damage. A tie is half, rounded down. Lower is a miss. A natural 12 is full potential: maximum dice plus the bonus, even if the total would have missed. A natural 1 is not an automatic miss. An energy sword overheats on a natural 1.</p>
+        <p className="mt-2">d12 + the weapon's stat against AC. Higher is full damage. A tie is half, rounded down. Lower is a miss. A natural 12 is full potential: maximum dice plus the bonus, even if the total would have missed. A natural 1 is not an automatic miss. An energy sword overheats on a natural 1. A jam or a misfire uses that same mark, and a rest clears it.</p>
       </Card>
       <Card>
         <Kicker>Damage</Kicker>
-        <p className="mt-2">The bonus is half the stat, rounded down. Heavy weapons use Strength, precision and ranged use Combat, magical and hybrid use Arcana. A Combat of 11 adds 5, not 11. Judge's Edge and Grino's shota add the full stat. Everything else, including Elowynne's attack spells, adds half.</p>
+        <p className="mt-2">The bonus is half the stat, rounded down. Heavy weapons use Strength, precision and ranged use Combat, magical and hybrid use Arcana. A Combat of 11 adds 5, not 11. Judge's Edge and Grino's shota add the full stat. Everything else, including Elowynne's attack spells, adds half. When a weapon strikes more than once, that bonus lands on the first strike only.</p>
       </Card>
       <Card>
         <Kicker>Mana</Kicker>
@@ -40,11 +41,14 @@ export default function RulesPage() {
       </Card>
 
       <h2 className="mt-4 font-display text-3xl">Weapons</h2>
+      <p className="text-sm text-mute">
+        At short (close) range, the Blaster Rifle and the Assault Rifle may swap their shot for a burst: {BURST_STRIKES} strikes of {BURST_DAMAGE}, stat bonus on the first only. A submachine gun always fires that way. Stun, flash, entangle, trip, and disarm in the notes are Strength checks.
+      </p>
       <div className="grid gap-2">
         {WEAPONS.map((weapon) => (
           <Card key={weapon.id}>
             <h3>{weapon.name}</h3>
-            <p className="text-sm text-mute">{weapon.damage} · to hit {weapon.hitStat === "none" ? "no stat" : weapon.hitStat} · damage bonus {weapon.bonusMode === "none" ? "none" : `half ${weapon.bonusStat ?? weapon.hitStat}`}</p>
+            <p className="text-sm text-mute">{weapon.attacksPerRound && weapon.attacksPerRound > 1 ? `${weapon.attacksPerRound} strikes of ` : ""}{weapon.damage}{weapon.burst ? ` · burst up close: ${BURST_STRIKES} strikes of ${BURST_DAMAGE}` : ""} · to hit {weapon.hitStat === "none" ? "no stat" : weapon.hitStat} · damage bonus {weapon.bonusMode === "none" ? "none" : `half ${weapon.bonusStat ?? weapon.hitStat}`}</p>
             <p className="mt-1 text-sm">{weapon.notes}</p>
           </Card>
         ))}

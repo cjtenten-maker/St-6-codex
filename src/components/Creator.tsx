@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ARMORS, SHIELDS, SPELLS, WEAPONS } from "@/lib/data/catalog";
+import { ARMORS, SHIELDS, SPELLS, WEAPONS, sheetWeaponFields } from "@/lib/data/catalog";
 import type { Character, StatName, Tag } from "@/lib/model";
 import { HERO_START, manaMaximum, parsePositiveInteger, rollHitPoints, rollStatPool, stackedAc, tagCountAllowed, type HitPointRoll, type StatPool } from "@/lib/rules";
 import { Button, Card, Kicker, TextField, cx } from "./ui";
@@ -102,16 +102,7 @@ export function Creator({
       tags: tagList,
       weapons: WEAPONS.filter((weapon) => weapons.includes(weapon.id)).map((weapon) => ({
         id: crypto.randomUUID(),
-        name: weapon.name,
-        damage: weapon.damage,
-        hitStat: weapon.hitStat,
-        altHitStat: weapon.altHitStat,
-        bonusStat: weapon.bonusStat,
-        bonusMode: weapon.bonusMode,
-        ignoreAc: weapon.ignoreAc,
-        overheatsOnNat1: weapon.overheatsOnNat1,
-        melee: weapon.melee,
-        notes: weapon.notes,
+        ...sheetWeaponFields(weapon),
       })),
       spells: SPELLS.filter((spell) => spells.includes(spell.id)).map((spell) => ({
         id: crypto.randomUUID(),
@@ -297,7 +288,7 @@ export function Creator({
             {WEAPONS.map((weapon) => (
               <label key={weapon.id} className="flex min-h-11 items-center gap-2 text-sm">
                 <input type="checkbox" checked={weapons.includes(weapon.id)} onChange={() => setWeapons(toggle(weapons, weapon.id))} />
-                {weapon.name} · {weapon.damage}
+                {weapon.name} · {weapon.attacksPerRound && weapon.attacksPerRound > 1 ? `${weapon.attacksPerRound}× ` : ""}{weapon.damage}{weapon.burst ? " · burst" : ""}
               </label>
             ))}
           </div>
