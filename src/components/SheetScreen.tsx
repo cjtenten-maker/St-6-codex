@@ -6,6 +6,7 @@ import { WEAPONS, SPELLS } from "@/lib/data/catalog";
 import type { Character, CharacterPatch, KineticTank, LogEntry, Spell, StatName, Weapon } from "@/lib/model";
 import { effectiveAc } from "@/lib/model";
 import { formatUc, manaMaximum, suitToggleLabel, tankCap, tankWithPoints } from "@/lib/rules";
+import { withoutId } from "@/lib/sheet-items";
 import { allyTargets } from "@/lib/table/strike";
 import { useCodex, useTable } from "./CodexProvider";
 import { Frame } from "./Nav";
@@ -510,6 +511,59 @@ function withUnarmed(weapons: Weapon[]): Weapon[] {
   ];
 }
 
+function removalLabel(name: string, index: number, names: string[]): string {
+  const same = names.filter((item) => item === name).length;
+  if (same < 2) return `Remove ${name}`;
+  const place = names.slice(0, index + 1).filter((item) => item === name).length;
+  return `Remove ${name}, ${place} of ${same}`;
+}
+
+function DropRow({
+  name,
+  detail,
+  label,
+  armed,
+  onArm,
+  onKeep,
+  onDrop,
+}: {
+  name: string;
+  detail: string;
+  label: string;
+  armed: boolean;
+  onArm: () => void;
+  onKeep: () => void;
+  onDrop: () => void;
+}) {
+  return (
+    <div className={armed ? "grid gap-3" : undefined}>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-sm leading-snug">
+          {armed ? `Remove ${name}?` : name}
+          {armed ? null : <span className="text-mute"> · {detail}</span>}
+        </p>
+        {armed ? (
+          <Button tone="quiet" type="button" className="min-w-24 shrink-0" aria-label={`Keep ${name}`} onClick={onKeep}>
+            Keep
+          </Button>
+        ) : (
+          <Button tone="quiet" type="button" className="min-w-24 shrink-0" aria-label={label} onClick={onArm}>
+            Remove
+          </Button>
+        )}
+      </div>
+      {armed ? (
+        <>
+          <p className="text-xs leading-5 text-mute">Still here until you tap Remove it, then save the amend.</p>
+          <Button tone="danger" type="button" className="mt-4 w-full" aria-label={label} onClick={onDrop}>
+            Remove it
+          </Button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function Labeled({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="grid gap-1">
@@ -639,7 +693,10 @@ function Amend({
   const [tankOn, setTankOn] = useState(Boolean(character.kineticTank));
   const [error, setError] = useState<string | null>(null);
   const [confirmRetire, setConfirmRetire] = useState(false);
+  const [pendingDrop, setPendingDrop] = useState<{ kind: "weapon" | "spell"; id: string; index: number } | null>(null);
   const set = (patch: Partial<Character>) => setDraft({ ...draft, ...patch });
+  const weaponNames = draft.weapons.map((weapon) => weapon.name);
+  const spellNames = draft.spells.map((spell) => spell.name);
   return (
     <Card className="mt-3 grid gap-3">
       <Kicker>Amend</Kicker>
@@ -704,6 +761,25 @@ function Amend({
         ) : null}
       </div>
       <p className="text-xs text-mute">Add from the lists. Willow's sheet and the other scraps are allowed to carry fewer than three.</p>
+      <div className="grid gap-2">
+        <span className="text-[11px] uppercase tracking-[0.14em] text-mute">Weapons</span>
+        {draft.weapons.length === 0 ? <p className="text-sm text-mute">No weapons written.</p> : null}
+        {draft.weapons.map((weapon, index) => (
+          <DropRow
+            key={`${weapon.id}:${index}`}
+            name={weapon.name}
+            detail={weapon.damage}
+            label={removalLabel(weapon.name, index, weaponNames)}
+            armed={pendingDrop?.kind === "weapon" && pendingDrop.id === weapon.id && pendingDrop.index === index}
+            onArm={() => setPendingDrop({ kind: "weapon", id: weapon.id, index })}
+            onKeep={() => setPendingDrop(null)}
+            onDrop={() => {
+              set({ weapons: withoutId(draft.weapons, weapon.id, index) });
+              setPendingDrop(null);
+            }}
+          />
+        ))}
+      </div>
       <select
         className="min-h-11 rounded-xl border border-line bg-ink px-3"
         defaultValue=""
@@ -723,6 +799,25 @@ function Amend({
         <option value="">Add a weapon</option>
         {WEAPONS.map((weapon) => <option key={weapon.id} value={weapon.id}>{weapon.name}</option>)}
       </select>
+      <div className="grid gap-2">
+        <span className="text-[11px] uppercase tracking-[0.14em] text-mute">Spells</span>
+        {draft.spells.length === 0 ? <p className="text-sm text-mute">No spells written.</p> : null}
+        {draft.spells.map((spell, index) => (
+          <DropRow
+            key={`${spell.id}:${index}`}
+            name={spell.name}
+            detail={`${spell.cost} mana`}
+            label={removalLabel(spell.name, index, spellNames)}
+            armed={pendingDrop?.kind === "spell" && pendingDrop.id === spell.id && pendingDrop.index === index}
+            onArm={() => setPendingDrop({ kind: "spell", id: spell.id, index })}
+            onKeep={() => setPendingDrop(null)}
+            onDrop={() => {
+              set({ spells: withoutId(draft.spells, spell.id, index) });
+              setPendingDrop(null);
+            }}
+          />
+        ))}
+      </div>
       <select
         className="min-h-11 rounded-xl border border-line bg-ink px-3"
         defaultValue=""
@@ -742,6 +837,7 @@ function Amend({
         <option value="">Add a spell</option>
         {SPELLS.map((spell) => <option key={spell.id} value={spell.id}>{spell.name}</option>)}
       </select>
+      <p className="text-xs text-mute">Remove asks again. A weapon or spell stays on the sheet until you save the amend.</p>
       {error ? <p className="text-sm text-hp">{error}</p> : null}
       <Button
         onClick={() => {

@@ -6,6 +6,7 @@ import { createDemoState } from "./demo";
 import { exportTable, parseCodexFile } from "./export";
 import { present } from "./present";
 import { applyAction, type ActionContext } from "./reducer";
+import { withoutId } from "../sheet-items";
 
 function ctx(actorId: string, ids: string[]): ActionContext {
   return { actorId, now: "2026-10-23T00:00:00.000Z", id: () => ids.shift() ?? "id-extra" };
@@ -702,6 +703,84 @@ describe("trouble library", () => {
     expect(() => run(state, { type: "patchCharacter", characterId: ID.elowynne, patch: { suit: { ...off, on: true } } }, ID.justin)).toThrow(
       /someone else/,
     );
+  });
+
+  it("drops one of two identical weapons or spells by id, and only for the owner or the GM", () => {
+    let state = run(createDemoState(), { type: "claim", characterId: ID.naibroch }, ID.corbin, "claim");
+    const hero = character(state, ID.naibroch);
+    const sample = hero.weapons[0];
+    const weapons = [
+      ...hero.weapons,
+      { ...sample, id: "martial-1", name: "Martial Arts" },
+      { ...sample, id: "martial-2", name: "Martial Arts" },
+    ];
+    state = run(state, { type: "patchCharacter", characterId: ID.naibroch, patch: { weapons } }, ID.corbin, "add");
+    expect(character(state, ID.naibroch).hp).toBe(hero.hp);
+
+    state = run(
+      state,
+      {
+        type: "patchCharacter",
+        characterId: ID.naibroch,
+        patch: { weapons: withoutId(character(state, ID.naibroch).weapons, "martial-1") },
+      },
+      ID.corbin,
+      "drop-weapon",
+    );
+    expect(character(state, ID.naibroch).weapons.filter((weapon) => weapon.name === "Martial Arts").map((weapon) => weapon.id)).toEqual([
+      "martial-2",
+    ]);
+    expect(character(state, ID.naibroch).weapons.map((weapon) => weapon.id)).toEqual([
+      ...hero.weapons.map((weapon) => weapon.id),
+      "martial-2",
+    ]);
+
+    const spark = hero.spells[0];
+    state = run(
+      state,
+      { type: "patchCharacter", characterId: ID.naibroch, patch: { spells: [...hero.spells, { ...spark, id: "spark-copy" }] } },
+      ID.corbin,
+      "add-spell",
+    );
+    state = run(
+      state,
+      {
+        type: "patchCharacter",
+        characterId: ID.naibroch,
+        patch: { spells: withoutId(character(state, ID.naibroch).spells, "spark-copy") },
+      },
+      ID.corbin,
+      "drop-spell",
+    );
+    expect(character(state, ID.naibroch).spells.map((spell) => spell.id)).toEqual(hero.spells.map((spell) => spell.id));
+    expect(character(state, ID.naibroch).weapons.some((weapon) => weapon.id === "martial-2")).toBe(true);
+
+    expect(() =>
+      run(
+        state,
+        {
+          type: "patchCharacter",
+          characterId: ID.naibroch,
+          patch: { weapons: withoutId(character(state, ID.naibroch).weapons, "martial-2") },
+        },
+        ID.justin,
+      ),
+    ).toThrow(/someone else/);
+    expect(character(state, ID.naibroch).weapons.some((weapon) => weapon.id === "martial-2")).toBe(true);
+
+    state = run(state, { type: "claimGm" }, ID.trish, "gm");
+    state = run(
+      state,
+      {
+        type: "patchCharacter",
+        characterId: ID.naibroch,
+        patch: { weapons: withoutId(character(state, ID.naibroch).weapons, "martial-2") },
+      },
+      ID.trish,
+      "gm-drop",
+    );
+    expect(character(state, ID.naibroch).weapons.some((weapon) => weapon.name === "Martial Arts")).toBe(false);
+    expect(character(state, ID.naibroch).weapons.map((weapon) => weapon.id)).toEqual(hero.weapons.map((weapon) => weapon.id));
   });
 
   it("lets the GM correct hit points without banking, and bank only when told", () => {
