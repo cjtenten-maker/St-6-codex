@@ -110,6 +110,7 @@ export function Creator({
         bonusMode: weapon.bonusMode,
         ignoreAc: weapon.ignoreAc,
         overheatsOnNat1: weapon.overheatsOnNat1,
+        melee: weapon.melee,
         notes: weapon.notes,
       })),
       spells: SPELLS.filter((spell) => spells.includes(spell.id)).map((spell) => ({
