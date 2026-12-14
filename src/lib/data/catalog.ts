@@ -11,6 +11,8 @@ export type CatalogWeapon = {
   bonusMode: BonusMode;
   ignoreAc?: number;
   overheatsOnNat1?: boolean;
+  /** Melee hits can spend a kinetic tank. False hides that control. */
+  melee?: boolean;
   notes: string;
 };
 
@@ -26,6 +28,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "1d4",
     hitStat: "strength",
     bonusMode: "half",
+    melee: true,
     notes: "Always available.",
   },
   {
@@ -35,7 +38,100 @@ export const WEAPONS: CatalogWeapon[] = [
     hitStat: "combat",
     altHitStat: "strength",
     bonusMode: "half",
+    melee: true,
     notes: "Throwable and concealable. Strength or Combat to hit.",
+  },
+  {
+    id: "sword",
+    name: "Sword",
+    damage: "1d8",
+    hitStat: "combat",
+    altHitStat: "strength",
+    bonusMode: "half",
+    melee: true,
+    notes: "One-handed blade. Melee.",
+  },
+  {
+    id: "greatsword",
+    name: "Greatsword",
+    damage: "2d6",
+    hitStat: "strength",
+    bonusMode: "half",
+    melee: true,
+    notes: "Two-handed. Melee.",
+  },
+  {
+    id: "spear",
+    name: "Spear",
+    damage: "1d8",
+    hitStat: "strength",
+    altHitStat: "combat",
+    bonusMode: "half",
+    melee: true,
+    notes: "Reach; can be thrown.",
+  },
+  {
+    id: "mace-hammer",
+    name: "Mace / Hammer",
+    damage: "1d8",
+    hitStat: "strength",
+    bonusMode: "half",
+    melee: true,
+    notes: "Blunt. Melee.",
+  },
+  {
+    id: "staff",
+    name: "Staff",
+    damage: "1d6",
+    hitStat: "combat",
+    bonusMode: "half",
+    melee: true,
+    notes: "Blunt. Melee.",
+  },
+  {
+    id: "bow",
+    name: "Bow",
+    damage: "1d10",
+    hitStat: "combat",
+    bonusMode: "half",
+    melee: false,
+    notes: "Long range.",
+  },
+  {
+    id: "crossbow",
+    name: "Crossbow",
+    damage: "1d10",
+    hitStat: "combat",
+    bonusMode: "half",
+    melee: false,
+    notes: "Long range; slow to reload.",
+  },
+  {
+    id: "slug-pistol",
+    name: "Pistol",
+    damage: "1d8",
+    hitStat: "combat",
+    bonusMode: "half",
+    melee: false,
+    notes: "Slug-thrower. Medium range.",
+  },
+  {
+    id: "rifle",
+    name: "Rifle",
+    damage: "1d10",
+    hitStat: "combat",
+    bonusMode: "half",
+    melee: false,
+    notes: "Slug-thrower. Long range.",
+  },
+  {
+    id: "slug-shotgun",
+    name: "Shotgun",
+    damage: "2d6",
+    hitStat: "combat",
+    bonusMode: "half",
+    melee: false,
+    notes: "Slug-thrower. Short range.",
   },
   {
     id: "energy-sword",
@@ -45,6 +141,7 @@ export const WEAPONS: CatalogWeapon[] = [
     bonusMode: "half",
     ignoreAc: 2,
     overheatsOnNat1: true,
+    melee: true,
     notes: "Ignores 2 AC from non-energy armor. Cuts most materials. Overheats on a natural 1.",
   },
   {
@@ -53,6 +150,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "1d10",
     hitStat: "strength",
     bonusMode: "half",
+    melee: true,
     notes: "Two-handed option.",
   },
   {
@@ -61,6 +159,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "2d6",
     hitStat: "combat",
     bonusMode: "half",
+    melee: false,
     notes: "Burst mode at close range.",
   },
   {
@@ -69,6 +168,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "2d8",
     hitStat: "combat",
     bonusMode: "half",
+    melee: false,
     notes: "Close-range cone. Hits everyone in a small area. Sets flammable things on fire.",
   },
   {
@@ -77,6 +177,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "3d6",
     hitStat: "none",
     bonusMode: "none",
+    melee: false,
     notes: "Thrown, about 10 feet. Strength check or full damage; half on a success. No hit stat.",
   },
   {
@@ -86,6 +187,7 @@ export const WEAPONS: CatalogWeapon[] = [
     hitStat: "none",
     bonusMode: "none",
     ignoreAc: 3,
+    melee: false,
     notes: "Thrown. Ignores 3 AC. Smaller area, higher damage.",
   },
   {
@@ -94,6 +196,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "1d10+1d4",
     hitStat: "arcana",
     bonusMode: "half",
+    melee: false,
     notes: "Ranged. On a hit, pick fire, ice, or lightning for a minor rider.",
   },
   {
@@ -102,6 +205,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "1d8+1d4",
     hitStat: "arcana",
     bonusMode: "half",
+    melee: true,
     notes: "Ignores physical armor — the GM sets what's left of AC. On full potential the target may be stunned.",
   },
   {
@@ -110,6 +214,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "2d6",
     hitStat: "arcana",
     bonusMode: "half",
+    melee: false,
     notes: "Close-range burst. Magical buckshot can ignore shields, if the GM agrees.",
   },
   {
@@ -118,6 +223,7 @@ export const WEAPONS: CatalogWeapon[] = [
     damage: "1d10",
     hitStat: "combat",
     bonusMode: "half",
+    melee: true,
     notes: "Reach. On a hit, a Strength check or the target drops whatever they're holding.",
   },
 ];

@@ -505,7 +505,7 @@ function withUnarmed(weapons: Weapon[]): Weapon[] {
       hitStat: catalog.hitStat,
       bonusMode: catalog.bonusMode,
       notes: catalog.notes,
-      melee: true,
+      melee: catalog.melee,
     },
   ];
 }
@@ -714,7 +714,7 @@ function Amend({
           set({
             weapons: [
               ...draft.weapons,
-              { id: crypto.randomUUID(), name: catalog.name, damage: catalog.damage, hitStat: catalog.hitStat, altHitStat: catalog.altHitStat, bonusMode: catalog.bonusMode, bonusStat: catalog.bonusStat, ignoreAc: catalog.ignoreAc, overheatsOnNat1: catalog.overheatsOnNat1, notes: catalog.notes },
+              { id: crypto.randomUUID(), name: catalog.name, damage: catalog.damage, hitStat: catalog.hitStat, altHitStat: catalog.altHitStat, bonusMode: catalog.bonusMode, bonusStat: catalog.bonusStat, ignoreAc: catalog.ignoreAc, overheatsOnNat1: catalog.overheatsOnNat1, melee: catalog.melee, notes: catalog.notes },
             ],
           });
           event.target.value = "";
